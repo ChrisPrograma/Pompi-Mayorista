@@ -1056,7 +1056,7 @@ export const PantallaDeudas = ({ estado, hoy, acc }: Props) => {
       <div className="hero-n">
         <span>Saldo total en la calle</span>
         <b>{plata(v.totalCent)}</b>
-        <em>repartidos en {v.lista.length} comercios</em>
+        <em>{v.lista.length === 1 ? 'en 1 comercio' : `repartidos en ${v.lista.length} comercios`}</em>
       </div>
 
       <div className="section-h"><h2>Saldo por comercio</h2><span className="hint">de más viejo a más nuevo</span></div>

@@ -26,7 +26,7 @@ import {
   autorizarUsuario, hayBackend, quitarAutorizacion, reclamarNegocio,
   traerAutorizados, transporte, type UsuarioAutorizado,
 } from '../data/servidor.ts';
-import { salir, sesionGuardada, type Sesion } from '../data/sesion.ts';
+import { recuperacionDeLaUrl, salir, sesionGuardada, type Recuperacion, type Sesion } from '../data/sesion.ts';
 import { PantallaAcceso } from './ingreso.tsx';
 import {
   caballitoDeBatalla, productosDelProveedor, reciboDeIngreso, reciboDeVenta, sugerenciasPendientes,
@@ -95,6 +95,14 @@ export const App = () => {
    * Sin backend configurado no hay sesión que pedir y la app arranca directo.
    */
   const [sesion, setSesion] = useState<Sesion | null>(() => (hayBackend() ? sesionGuardada() : null));
+  /**
+   * Lo que dejó el enlace del mail de "Olvidé mi contraseña", si se abrió la app
+   * desde uno. Gana sobre todo lo demás: quien lo abre viene a elegir una
+   * contraseña, tenga o no una sesión guardada en el teléfono.
+   */
+  const [recuperacion, setRecuperacion] = useState<Recuperacion | null>(
+    () => (hayBackend() ? recuperacionDeLaUrl() : null),
+  );
   /** La hoja que se abre con el botón de la esquina. */
   const [hojaCuenta, setHojaCuenta] = useState(false);
   /** La pantalla de entrar/registrarse, abierta a mano desde esa hoja. */
@@ -420,16 +428,17 @@ export const App = () => {
    * guardando en el dispositivo. Bloquearlo ahí sería inventarle un obstáculo.
    */
   const entrarEsObligatorio = hayBackend() && !sesion;
-  if (entrarEsObligatorio || acceso) {
+  if (entrarEsObligatorio || acceso || recuperacion) {
     return (
       <PantallaAcceso
         modoInicial={acceso ?? 'entrar'}
-        alEntrar={(s) => { setSesion(s); setAcceso(null); }}
+        recuperacion={recuperacion}
+        alEntrar={(s) => { setSesion(s); setAcceso(null); setRecuperacion(null); }}
         // Cada vez que entra se intenta reclamar el negocio. Es idempotente: si ya
         // es el dueño no hace nada, y si el sistema ya tiene otro dueño devuelve el
         // motivo para mostrárselo en vez de dejarlo con una app vacía sin explicación.
         alReclamar={reclamarNegocio}
-        {...(entrarEsObligatorio ? {} : { alCerrar: () => setAcceso(null) })} />
+        {...(entrarEsObligatorio ? {} : { alCerrar: () => { setAcceso(null); setRecuperacion(null); } })} />
     );
   }
 

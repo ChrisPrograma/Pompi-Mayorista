@@ -129,6 +129,10 @@ echo.
 
 :cambios
 echo === Cambios que se van a subir ===
+rem  `reset` vacia la lista de "preparados" (no toca ningun archivo) para que
+rem  `add -A` la arme de nuevo respetando .gitignore. Sin esto, un archivo que
+rem  ya se habia preparado antes de ignorarlo seguiria subiendose igual.
+git reset -q
 git add -A
 git status --short
 echo.

@@ -39,6 +39,59 @@ Para saber dónde se hace cada cambio: [`donde-se-hacen-los-cambios.md`](donde-s
 
 ---
 
+## Recuperar la contraseña por mail (01/12/2026)
+
+Pedido del cliente: cambiar su contraseña solo, desde el mail con el que se registró, en lugar de
+escribirle al desarrollador. Se agregó "¿No te acordás la contraseña?" a la pantalla de ingreso, el
+pedido del enlace por mail, y la pantalla para elegir la contraseña nueva. Sin dependencias nuevas.
+
+Detalle, decisiones y pasos de Supabase en `docs/recuperar-contrasena.md`. Resumen:
+
+- **Supabase → URL Configuration**: Site URL pasó de `pompi-mayorista.netlify.app` (hosting viejo) a
+  `https://pompi-mayorista.vercel.app`, y se agregó `https://pompi-mayorista.vercel.app/**` a las
+  Redirect URLs. Hecho el 01/12 desde el panel.
+- **Pendiente de Chris**: configurar un SMTP gratuito (Gmail con contraseña de aplicación). Sin eso el
+  mail solo le llega a miembros del equipo de la organización, no a Pablo.
+- **Código**: `src/data/sesion.ts` (4 funciones nuevas), `src/ui/ingreso.tsx` (dos pantallas nuevas),
+  `src/ui/App.tsx` (la recuperación gana sobre la sesión guardada), `src/ui/estilos.css`.
+- **Tests**: 14 nuevos, 417 en total, verdes. Tipos limpios en las dos configuraciones.
+- **Recorrido guiado**: revisado, sin cambios.
+- **De paso, dos correcciones del chequeo 3**: los iconos y el inicio del `manifest.webmanifest`
+  pasaron a rutas absolutas (el manifiesto sí se publicaba, pero en `/assets/`, y sus rutas relativas
+  apuntaban a archivos que no existen); y "repartidos en 1 comercios" ahora dice "en 1 comercio".
+
+---
+
+## Revisión completa y vistas abiertas (02/12/2026)
+
+Revisión de todo el conjunto antes de la próxima tanda de cambios: código, repositorio, `package.json`,
+`sw.js`, `vercel.json`, carpeta local y Supabase.
+
+- **Hallazgo grave, ya corregido (migración 013).** Las 8 vistas (`v_stock`, `v_stock_producto`,
+  `v_precio_vigente`, `v_costo_ultimo`, `v_costo_promedio`, `v_saldo_cliente`, `v_saldo_proveedor`,
+  `v_ganancia_venta`) corrían con los permisos de quien las creó y saltaban la seguridad por fila:
+  con solo la clave pública, sin iniciar sesión, devolvían stock, precios, costos, saldos y ganancias.
+  Las tablas estaban bien protegidas. Se confirmó con una consulta real desde Brave, y la 013 pone
+  `security_invoker = true` en las 8 y le quita el acceso a `anon`. Comprobado después: sin sesión da
+  "permiso denegado" (401); con la sesión de un usuario del negocio devuelven las mismas filas que
+  antes (230 / 230 / 230 / 215 / 215 / 30 / 4 / 56). La app no lee las vistas directamente: solo las
+  usan por adentro `registrar_venta` y `registrar_compra`, que corren como el usuario con sesión.
+  Detalle y cómo volver atrás en `db/migrations/013_vistas_con_permisos_del_usuario.sql`.
+- **Código y carpeta local:** `tsc` en las dos configuraciones y los 417 tests en verde; el build
+  termina sin errores. Los 62 archivos de `src`, las 12 migraciones, `scripts`, `docs` y la raíz de la
+  carpeta local coinciden con lo verificado, byte a byte.
+- **Lo que quedó pendiente** (nada bloquea): 9 funciones sin `search_path` fijo; `negocios_del_usuario`
+  y `rls_auto_enable` ejecutables por `anon`; protección contra contraseñas filtradas (es de pago);
+  `vercel.json` aplica la caché larga a rutas que no coinciden con `/assets/`; el mapa de código
+  fuente (1,8 MB) se publica; no hay `package-lock.json` en el repo; `sw.js` no reconoce como "con
+  hash" los archivos cuyo hash lleva un guion (los trata con la estrategia normal, sin romper nada);
+  `docs/stack-y-dependencias.md` dice React 18 y es React 19.
+- **Subida de cambios:** `.gitignore` ahora deja afuera los informes Word y el chequeo mensual de
+  `docs/`, y `SUBIR-CAMBIOS.bat` hace `git reset -q` antes de `git add -A` para que algo ya preparado
+  y después ignorado no se suba igual.
+
+---
+
 ## Cronología
 
 ### Lunes 14/09/2026

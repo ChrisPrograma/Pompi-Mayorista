@@ -10,3 +10,8 @@ coverage/
 # Herramientas de un solo uso que se ejecutan en la carpeta y no son del
 # proyecto. Van acá para que, si quedan olvidadas, no terminen en el repo.
 ARREGLAR-*.bat
+
+# Informes para el cliente (Word y chequeos mensuales): se guardan en la carpeta
+# docs/ de esta computadora pero no son parte de la app, no van a GitHub.
+docs/*.docx
+docs/PRIMER CHEQUEO MENSUAL.md

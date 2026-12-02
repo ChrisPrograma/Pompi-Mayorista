@@ -59,7 +59,7 @@ export class ErrorIngreso extends Error {}
 
 
 /** Traduce lo que devuelve Supabase a algo que se pueda leer sin saber inglés. */
-const enCastellano = (status: number, cuerpo: string): string => {
+export const enCastellano = (status: number, cuerpo: string): string => {
   const texto = cuerpo.toLowerCase();
   if (texto.includes('invalid login credentials')) return 'El mail o la contraseña no son correctos.';
   if (texto.includes('already registered') || texto.includes('already been registered')) {
@@ -75,6 +75,23 @@ const enCastellano = (status: number, cuerpo: string): string => {
     return 'Ese mail no parece un mail. Fijate que esté bien escrito.';
   }
   if (texto.includes('email not confirmed')) return 'Falta confirmar el mail. Revisá tu casilla.';
+  // Recuperar contraseña. `email_address_not_authorized` es lo que devuelve el
+  // mail de prueba de Supabase cuando el destinatario no es del equipo: es un
+  // problema de configuración, no algo que el usuario pueda arreglar escribiendo
+  // de nuevo.
+  if (texto.includes('email_address_not_authorized') || texto.includes('error sending')) {
+    return 'No se pudo enviar el mail ahora. Probá en un rato y, si sigue igual, avisale a quien administra la app.';
+  }
+  if (texto.includes('should be different from the old password') || texto.includes('same_password')) {
+    return 'Elegí una contraseña distinta de la que tenías.';
+  }
+  if (texto.includes('weak_password') || texto.includes('known to be weak') || texto.includes('pwned')) {
+    return 'Esa contraseña es muy fácil de adivinar o apareció en filtraciones. Elegí otra.';
+  }
+  if (status === 401 || status === 403 || texto.includes('jwt') || texto.includes('session_not_found')
+    || texto.includes('otp_expired') || texto.includes('expired')) {
+    return 'El enlace venció o ya se usó. Pedí uno nuevo desde "Olvidé mi contraseña".';
+  }
   if (texto.includes('over_email_send_rate') || status === 429) {
     return 'Demasiados intentos seguidos. Esperá un minuto y probá de nuevo.';
   }
@@ -170,6 +187,124 @@ export const registrarse = async (email: string, contrasena: string): Promise<Se
   }
 
   const s = aSesion(datos);
+  guardar(s);
+  return s;
+};
+
+// ---------------------------------------------------------------------------
+// Recuperar la contraseña
+// ---------------------------------------------------------------------------
+//
+// El circuito, entero, para el que tenga que tocarlo:
+//
+//   1. `pedirRecuperacion(mail)` → POST /auth/v1/recover. Supabase manda un mail
+//      con un enlace de un solo uso.
+//   2. El enlace pasa por Supabase y vuelve a la app (la dirección que figura
+//      como Site URL) con la sesión de recuperación pegada en el `#` de la URL.
+//   3. `recuperacionDeLaUrl()` la lee, la saca de la barra de direcciones y la
+//      guarda SOLO en memoria. No se guarda como sesión: todavía no demostró nada
+//      más que tener acceso al mail.
+//   4. `cambiarContrasena(...)` → PUT /auth/v1/user con ese token. Recién ahí se
+//      guarda la sesión y entra.
+//
+// Pedir el enlace responde lo mismo exista o no la cuenta (lo hace Supabase), y
+// la pantalla dice lo mismo en los dos casos: si no, cualquiera podría usar el
+// formulario para averiguar qué mails tienen cuenta.
+
+/** Lo que dejó el enlace del mail en la URL. */
+export type Recuperacion =
+  | { ok: true; accessToken: string; refreshToken: string; venceEn: number }
+  | { ok: false; motivo: string };
+
+const ENLACE_VENCIDO = 'El enlace venció o ya se usó. Pedí uno nuevo.';
+
+/**
+ * Lee el `#` de la URL. Devuelve `null` si no es de una recuperación.
+ *
+ * Es pura (recibe el texto, no toca `location`) para poder probarla: es la parte
+ * que decide si alguien ve la pantalla de contraseña nueva, y no se puede
+ * probar en un navegador sin mandar un mail de verdad.
+ */
+export const leerRecuperacion = (hash: string, ahora: number = Date.now()): Recuperacion | null => {
+  const crudo = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!crudo.includes('=')) return null;
+  const p = new URLSearchParams(crudo);
+
+  // Enlace vencido, ya usado, o abierto por un antivirus de mail antes que por
+  // la persona: Supabase vuelve con el error en el `#` y sin sesión.
+  if (p.get('error') || p.get('error_code')) return { ok: false, motivo: ENLACE_VENCIDO };
+
+  if (p.get('type') !== 'recovery') return null;
+  const accessToken = p.get('access_token');
+  const refreshToken = p.get('refresh_token');
+  if (!accessToken || !refreshToken) return { ok: false, motivo: ENLACE_VENCIDO };
+  const expira = Number(p.get('expires_in')) || 3600;
+  return { ok: true, accessToken, refreshToken, venceEn: ahora + expira * 1000 - 60_000 };
+};
+
+let recuperacionLeida: Recuperacion | null | undefined;
+
+/**
+ * La recuperación que trae la URL de esta apertura, o `null`.
+ *
+ * Se lee UNA vez y se recuerda: React en desarrollo llama dos veces a los
+ * inicializadores, y la segunda ya encontraría la URL limpia. Al leerla se borra
+ * el `#` de la barra de direcciones, para que el token no quede en el historial
+ * ni viaje en un "compartir" del navegador.
+ */
+export const recuperacionDeLaUrl = (): Recuperacion | null => {
+  if (recuperacionLeida !== undefined) return recuperacionLeida;
+  try {
+    recuperacionLeida = leerRecuperacion(location.hash);
+    if (recuperacionLeida) history.replaceState(null, '', location.pathname + location.search);
+  } catch {
+    recuperacionLeida = null;
+  }
+  return recuperacionLeida;
+};
+
+/** Pide que llegue al mail el enlace para elegir una contraseña nueva. */
+export const pedirRecuperacion = async (email: string): Promise<void> => {
+  const mail = email.trim().toLowerCase();
+  if (!mail.includes('@')) throw new ErrorIngreso('Ese mail no parece un mail.');
+  const res = await fetch(`${URL_BASE}/auth/v1/recover`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: CLAVE_ANON },
+    body: JSON.stringify({ email: mail }),
+  });
+  if (!res.ok) throw new ErrorIngreso(enCastellano(res.status, await res.text()));
+};
+
+/**
+ * Guarda la contraseña nueva y devuelve la sesión: quien acaba de elegirla no
+ * tiene por qué escribirla otra vez para entrar.
+ */
+export const cambiarContrasena = async (
+  r: { accessToken: string; refreshToken: string; venceEn: number },
+  nueva: string,
+): Promise<Sesion> => {
+  if (!contrasenaValida(nueva)) {
+    throw new ErrorIngreso(`La contraseña necesita ${MINIMO} caracteres, una mayúscula y un número.`);
+  }
+  const res = await fetch(`${URL_BASE}/auth/v1/user`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: CLAVE_ANON,
+      Authorization: `Bearer ${r.accessToken}`,
+    },
+    body: JSON.stringify({ password: nueva }),
+  });
+  const texto = await res.text();
+  if (!res.ok) throw new ErrorIngreso(enCastellano(res.status, texto));
+  const u = JSON.parse(texto) as Record<string, unknown>;
+  const s: Sesion = {
+    accessToken: r.accessToken,
+    refreshToken: r.refreshToken,
+    venceEn: r.venceEn,
+    usuarioId: String(u.id ?? ''),
+    email: String(u.email ?? ''),
+  };
   guardar(s);
   return s;
 };

@@ -3,8 +3,16 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 /**
- * El service worker (sw.js) y el manifest están escritos a mano y se copian tal
- * cual. No se usa vite-plugin-pwa: el service worker de esta app son cuarenta
+ * El service worker (sw.js) y el manifest están escritos a mano.
+ *
+ * OJO con el manifest: NO se copia con la lista de abajo. `index.html` lo enlaza
+ * (`<link rel="manifest">`) y Vite lo procesa solo: lo publica en `/assets/` con
+ * un código en el nombre (`manifest-XXXX.webmanifest`) y reescribe el enlace. Por
+ * eso las rutas que declara adentro (`start_url`, `scope`, iconos) van SIEMPRE
+ * absolutas, con `/` adelante: una ruta relativa se resolvería desde `/assets/`
+ * y apuntaría a archivos que no existen (el chequeo del 01/12 lo encontró).
+ *
+ * El sw.js, en cambio, sí se copia a mano, tal cual. No se usa vite-plugin-pwa: el service worker de esta app son cuarenta
  * líneas legibles, y en un proyecto cuyo requisito número uno es funcionar sin
  * señal conviene poder leer entero el mecanismo que lo garantiza.
  *

@@ -469,6 +469,19 @@ main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 
 .ingreso-pie{margin:0;text-align:center;font-size:15px;line-height:1.45;opacity:.66}
 
+/* El enlace de "olvidé mi contraseña". Es un botón y no un <a>: no lleva a otra
+   dirección, cambia la pantalla. Va subrayado y sin la opacidad del pie, que lo
+   dejaba como texto apagado que nadie reconoce como tocable. */
+.ingreso-link{
+  background:none;border:0;padding:8px 6px;color:#fff;font:inherit;font-size:15px;
+  text-decoration:underline;text-underline-offset:3px;cursor:pointer;opacity:1;
+}
+.ingreso-aviso{
+  display:flex;align-items:flex-start;gap:8px;margin:2px 0 12px;
+  background:rgba(255,255,255,.14);border-radius:12px;padding:12px;
+  font-size:14px;line-height:1.45;
+}
+
 /* Salir vive en "Mis cosas", abajo de todo: es algo que hace una vez por año. */
 .btn-salir{
   width:100%;margin-top:20px;padding:12px;border-radius:var(--r-m);
